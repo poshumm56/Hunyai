@@ -1,0 +1,307 @@
+local library = loadstring(game:HttpGet("https://raw.githubusercontent.com/bloodball/-back-ups-for-libs/main/turtle"))()
+local OwO = library:Window("RHF")
+
+-- 🌐 Services
+local Players = game:GetService("Players")
+local LocalPlayer = Players.LocalPlayer
+local RunService = game:GetService("RunService")
+
+-- ===================
+-- ✅ ESP Toggle
+-- ===================
+local ESPEnabled = false 
+OwO:Toggle("Espคนมีของในตัว", false, function(bool)
+    ESPEnabled = bool
+    print("ESP Enabled:", ESPEnabled)
+end)
+
+-- ===================
+-- ✅ TPWalk Variables & Box
+-- ===================
+local tpWalkSpeed = 0
+local tpWalkEnabled = false
+local tpConnection = nil
+
+OwO:Box("tpWalk", function(text, focuslost)
+    if focuslost then
+        local num = tonumber(text)
+        if num then
+            tpWalkSpeed = math.clamp(num, 0, 20)
+            tpWalkEnabled = tpWalkSpeed > 0
+            print("TPWalk enabled at speed:", tpWalkSpeed)
+        else
+            tpWalkEnabled = false
+            warn("กรุณาใส่ตัวเลขความเร็วที่ถูกต้อง")
+        end
+    end
+end)
+
+OwO:Label("พอสโคตรจะหล่อ", Color3.fromRGB(127, 143, 166))
+
+-- ===================
+-- 📦 ESP System
+-- ===================
+local ESPTags = {}
+
+local function updateColor(player, nameLabel)
+    local hasTool = false
+
+    if player:FindFirstChild("Backpack") then
+        for _, tool in pairs(player.Backpack:GetChildren()) do
+            if tool:IsA("Tool") then
+                hasTool = true
+                break
+            end
+        end
+    end
+
+    if player.Character then
+        for _, tool in pairs(player.Character:GetChildren()) do
+            if tool:IsA("Tool") then
+                hasTool = true
+                break
+            end
+        end
+    end
+
+    nameLabel.TextColor3 = hasTool and Color3.new(1, 0, 0) or Color3.new(0, 1, 0)
+end
+
+local function createESPNameTag(player)
+    local function onCharacter(character)
+        local head = character:WaitForChild("Head", 5)
+        if not head then return end
+
+        if ESPTags[player] then
+            ESPTags[player]:Destroy()
+            ESPTags[player] = nil
+        end
+
+        local billboard = Instance.new("BillboardGui")
+        billboard.Name = "NameTag"
+        billboard.Adornee = head
+        billboard.Size = UDim2.new(0, 80, 0, 20)
+        billboard.StudsOffset = Vector3.new(0, 2, 0)
+        billboard.AlwaysOnTop = true
+        billboard.Parent = head
+
+        local nameLabel = Instance.new("TextLabel")
+        nameLabel.Size = UDim2.new(1, 0, 1, 0)
+        nameLabel.BackgroundTransparency = 1
+        nameLabel.TextScaled = false
+        nameLabel.TextSize = 14
+        nameLabel.Font = Enum.Font.SourceSansBold
+        nameLabel.Text = player.Name
+        nameLabel.Parent = billboard
+
+        ESPTags[player] = billboard
+
+        coroutine.wrap(function()
+            while player.Parent and ESPTags[player] do
+                billboard.Enabled = ESPEnabled
+                if ESPEnabled then
+                    updateColor(player, nameLabel)
+                end
+                task.wait(0.5)
+            end
+        end)()
+    end
+
+    if player.Character then
+        onCharacter(player.Character)
+    end
+    player.CharacterAdded:Connect(onCharacter)
+end
+
+-- สร้าง ESP ให้ผู้เล่นที่อยู่แล้ว
+for _, player in pairs(Players:GetPlayers()) do
+    if player ~= LocalPlayer then
+        createESPNameTag(player)
+    end
+end
+
+-- สร้าง ESP ให้ผู้เล่นที่เข้ามาใหม่
+Players.PlayerAdded:Connect(function(player)
+    if player ~= LocalPlayer then
+        createESPNameTag(player)
+    end
+end)
+
+-- ===================
+-- 🚶 TPWalk System
+-- ===================
+local function setupTPWalk(character)
+    if tpConnection then 
+        tpConnection:Disconnect()
+        tpConnection = nil
+    end
+
+    local humanoid = character:WaitForChild("Humanoid")
+    local hrp = character:WaitForChild("HumanoidRootPart")
+
+    tpConnection = RunService.RenderStepped:Connect(function(dt)
+        if tpWalkEnabled and humanoid and hrp then
+            local moveDir = humanoid.MoveDirection
+            if moveDir.Magnitude > 0 then
+                hrp.CFrame = hrp.CFrame + (moveDir * tpWalkSpeed * dt)
+            end
+        end
+    end)
+end
+
+if LocalPlayer.Character then
+    setupTPWalk(LocalPlayer.Character)
+end
+
+LocalPlayer.CharacterAdded:Connect(setupTPWalk)
+
+-- ===================
+-- 🎯 Hitbox System (ขยายขนาด HumanoidRootPart + เดินไม่ชน + โปร่งใสปรับได้)
+-- ===================
+local hitboxEnabled = false
+local hitboxSizeScale = 2 -- ขนาด hitbox ขยายเท่าไหร่
+local hitboxColor = Color3.new(1, 0, 0)
+local hitboxTransparency = 0.6
+
+local originalProperties = {}
+
+local function applyHitbox(player)
+    if player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
+        local hrp = player.Character.HumanoidRootPart
+
+        if not originalProperties[player] then
+            originalProperties[player] = {
+                Size = hrp.Size,
+                Transparency = hrp.Transparency,
+                BrickColor = hrp.BrickColor,
+                CanCollide = hrp.CanCollide,
+                Material = hrp.Material,
+            }
+        end
+
+        hrp.Size = originalProperties[player].Size * hitboxSizeScale
+        hrp.Transparency = hitboxTransparency
+        hrp.BrickColor = BrickColor.new(hitboxColor)
+        hrp.CanCollide = false -- เดินชนไม่ได้ (ทะลุ)
+        hrp.Material = Enum.Material.Neon
+    end
+end
+
+local function resetHitbox(player)
+    if player.Character and player.Character:FindFirstChild("HumanoidRootPart") and originalProperties[player] then
+        local hrp = player.Character.HumanoidRootPart
+        local props = originalProperties[player]
+
+        hrp.Size = props.Size
+        hrp.Transparency = props.Transparency
+        hrp.BrickColor = props.BrickColor
+        hrp.CanCollide = props.CanCollide
+        hrp.Material = props.Material
+
+        originalProperties[player] = nil
+    end
+end
+
+local function updateAllHitboxes()
+    for _, player in pairs(Players:GetPlayers()) do
+        if player ~= LocalPlayer then
+            if hitboxEnabled then
+                applyHitbox(player)
+            else
+                resetHitbox(player)
+            end
+        end
+    end
+end
+
+OwO:Toggle("Hitbox เปิด/ปิด", false, function(bool)
+    hitboxEnabled = bool
+    updateAllHitboxes()
+end)
+
+OwO:Box("hitbox ขนาด", function(text, focuslost)
+    if focuslost then
+        local num = tonumber(text)
+        if num and num > 0 then
+            hitboxSizeScale = num
+            print("ตั้งค่าขนาด Hitbox เป็น:", hitboxSizeScale)
+            if hitboxEnabled then
+                updateAllHitboxes()
+            end
+        else
+            warn("กรุณาใส่ตัวเลขขนาด hitbox ที่ถูกต้อง (>0)")
+        end
+    end
+end)
+
+OwO:Label("ปรับสี Hitbox", Color3.fromRGB(255, 0, 0))
+
+OwO:ColorPicker("เลือกสี Hitbox", hitboxColor, function(color)
+    hitboxColor = color
+    if hitboxEnabled then
+        for _, player in pairs(Players:GetPlayers()) do
+            if player ~= LocalPlayer then
+                if player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
+                    player.Character.HumanoidRootPart.BrickColor = BrickColor.new(hitboxColor)
+                end
+            end
+        end
+    end
+end)
+
+local transparencyOptions = {}
+for i = 0, 10 do
+    table.insert(transparencyOptions, tostring(i / 10))
+end
+
+OwO:Dropdown("ความโปร่งใส Hitbox", transparencyOptions, tostring(hitboxTransparency), function(selected)
+    local num = tonumber(selected)
+    if num then
+        hitboxTransparency = num
+        if hitboxEnabled then
+            for _, player in pairs(Players:GetPlayers()) do
+                if player ~= LocalPlayer then
+                    if player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
+                        player.Character.HumanoidRootPart.Transparency = hitboxTransparency
+                    end
+                end
+            end
+        end
+        print("ตั้งค่าความโปร่งใส Hitbox เป็น:", hitboxTransparency)
+    else
+        warn("ค่าความโปร่งใสไม่ถูกต้อง")
+    end
+end)
+
+Players.PlayerAdded:Connect(function(player)
+    if player ~= LocalPlayer then
+        player.CharacterAdded:Connect(function(character)
+            character:WaitForChild("HumanoidRootPart", 5)
+            if hitboxEnabled then
+                applyHitbox(player)
+            end
+        end)
+    end
+end)
+
+Players.PlayerRemoving:Connect(function(player)
+    if originalProperties[player] then
+        originalProperties[player] = nil
+    end
+end)
+
+RunService.Heartbeat:Connect(function()
+    if hitboxEnabled then
+        for _, player in pairs(Players:GetPlayers()) do
+            if player ~= LocalPlayer and player.Character and player.Character:FindFirstChild("HumanoidRootPart") and originalProperties[player] then
+                local hrp = player.Character.HumanoidRootPart
+                local props = originalProperties[player]
+                hrp.Size = props.Size * hitboxSizeScale
+                hrp.Transparency = hitboxTransparency
+                hrp.BrickColor = BrickColor.new(hitboxColor)
+                hrp.CanCollide = false
+                hrp.Material = Enum.Material.Neon
+            end
+        end
+    end
+end)
